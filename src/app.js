@@ -5,6 +5,7 @@ import helmet from "helmet"
 import morgan from "morgan"
 import { env } from "./config/env.js"
 import apiRoutes from "./routes/index.js"
+import uploadRoutes from "./routes/upload.routes.js"
 import { apiRateLimiter } from "./middlewares/rateLimiter.middleware.js"
 import { errorMiddleware, notFoundMiddleware } from "./middlewares/error.middleware.js"
 import { ApiResponse } from "./utils/apiResponse.js"
@@ -36,8 +37,11 @@ app.get("/", (req, res) => {
   }, "Welcome to LearnFlow API"))
 })
 
+// All API routes MUST be mounted before notFoundMiddleware / errorMiddleware
 app.use("/api", apiRoutes)
+app.use("/api/uploads", uploadRoutes)
 
+// These two must stay LAST — they catch anything not matched above
 app.use(notFoundMiddleware)
 app.use(errorMiddleware)
 

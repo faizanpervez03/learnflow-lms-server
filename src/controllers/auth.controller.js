@@ -1,3 +1,5 @@
+import jwt from "jsonwebtoken"
+import { env } from "../config/env.js"
 import { User } from "../models/User.model.js"
 import { ApiResponse } from "../utils/apiResponse.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
@@ -15,7 +17,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     return res.status(409).json(new ApiResponse(409, null, "Email already registered"))
   }
 
-  const user = await User.create({name: fullName, email, password })
+  const user = await User.create({ name: fullName, email, password })
 
   const accessToken = generateAccessToken(user._id)
   const refreshToken = generateRefreshToken(user._id)
@@ -68,4 +70,41 @@ export const loginUser = asyncHandler(async (req, res) => {
   res.status(200).json(
     new ApiResponse(200, { user: safeUser, accessToken, refreshToken }, "Login successful")
   )
+})
+
+export const refreshAccessToken = asyncHandler(async (req, res) => {
+  const { refreshToken } = req.body
+
+  if (!refreshToken) {
+    return res.status(401).json(new ApiResponse(401, null, "Refresh token is required"))
+  }
+
+  let decoded
+  try {
+    decoded = jwt.verify(refreshToken, env.jwt.refreshSecret)
+  } catch {
+    return res.status(401).json(new ApiResponse(401, null, "Refresh token is invalid or expired"))
+  }
+
+  const user = await User.findById(decoded.sub).select("+refreshToken")
+  if (!user || user.refreshToken !== refreshToken) {
+    return res.status(401).json(new ApiResponse(401, null, "Refresh token does not match — please log in again"))
+  }
+
+  const newAccessToken = generateAccessToken(user._id)
+  const newRefreshToken = generateRefreshToken(user._id)
+
+  user.refreshToken = newRefreshToken
+  await user.save({ validateBeforeSave: false })
+
+  res.status(200).json(
+    new ApiResponse(200, { accessToken: newAccessToken, refreshToken: newRefreshToken }, "Token refreshed successfully")
+  )
+})
+
+export const logoutUser = asyncHandler(async (req, res) => {
+  if (req.user?._id) {
+    await User.findByIdAndUpdate(req.user._id, { refreshToken: null })
+  }
+  res.status(200).json(new ApiResponse(200, null, "Logged out successfully"))
 })

@@ -1,24 +1,31 @@
+import jwt from "jsonwebtoken"
+import { env } from "../config/env.js"
+import { User } from "../models/User.model.js"
 import { ApiError } from "../utils/apiError.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
-import { verifyToken } from "../utils/generateToken.js"
-import { User } from "../models/User.model.js"
 
 export const authenticate = asyncHandler(async (req, res, next) => {
-  const bearerToken = req.headers.authorization?.startsWith("Bearer ")
-    ? req.headers.authorization.split(" ")[1]
-    : null
+  const authHeader = req.headers.authorization
 
-  const token = bearerToken || req.cookies?.accessToken
-
-  if (!token) {
-    throw new ApiError(401, "Authentication required")
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new ApiError(401, "Authentication token missing")
   }
 
-  const payload = verifyToken(token)
-  const user = await User.findById(payload.sub).select("-password -refreshToken")
+  const token = authHeader.split(" ")[1]
 
-  if (!user || !user.isActive) {
-    throw new ApiError(401, "Invalid or expired authentication token")
+  let decoded
+  try {
+    decoded = jwt.verify(token, env.jwt.accessSecret)
+  } catch (err) {
+    if (err.name === "TokenExpiredError") {
+      throw new ApiError(401, "jwt expired")
+    }
+    throw new ApiError(401, "Invalid authentication token")
+  }
+
+  const user = await User.findById(decoded.sub)
+  if (!user) {
+    throw new ApiError(401, "User no longer exists")
   }
 
   req.user = user
